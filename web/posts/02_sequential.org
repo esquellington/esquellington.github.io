@@ -625,29 +625,33 @@ that starts search from solution “closer” to that solution, but does
 not change the problem or solution to it (unless it perturbs it to
 find a different local minima if problem is not convex) This same
 issue would happen with XPBD or any other GS-like solver where WS
-values need to be applied in the same way PGS would apply local steps
+values need to be applied in the same way PGS would apply local steps
 towards the solution, WS tries to skip these local steps, assuming
 they’d repeat exactly, so it can comtinue from there
 
-It’s practical, but it’s objectively wrong. Some bad cases can be
+It’s practical, but it’s objectively wrong. Some bad cases can be
 avoided with heuristics, but not all I suspect
 
 The fact that this is not improved by substepping is a big red flag, actually.
 
 Compare with:
 - direct solve preconditioning
-- iterative solve guessing (CG)
+- iterative solve guessing (ConjGrad)
 - AVBD “warmstarting”
 Show they converge to same value if “guess” is perturbed, just slower/faster
 
 Warmstarting assumes the Active Set did not change from last timestep,
 or, at least, that no constraints became inactive
+
+*** Implement, show it helps
+
 ** TODO Warmstart and variable timesteps
  Also show var timesteps are bad for warmstart because longer
  timesteps will apply larger lambdas than necessary on later steps
  with shorter timestep, because gravity integration over longer time
  on prev step will over-estimate current one, and will randomly eject
  top bodies!?
+*** TODO Prove this is true with an example
 ** TODO Warmstart invalidation on nonsmoothness
 
 When is WS correct? when solution is smooth? Argue/prove it
@@ -656,27 +660,34 @@ WS assumes continuous and smooth silution. When this is false for a
 given connected component, we should not apply it to the connected
 component constraint solver, but we can still apply it to other CC
 Sources of nonsmoothness would be:
-- add/remove constraints or bodies
-- apply steong impulses or forces
+- add/remove constraints or bodies --> removing 1 object from one side
+  of a balanced weighting scale would invalidate the WS impulse on the
+  other side, but we wouldn't notice for 1 frame at least (picture a
+  scale as a plank balanced on a wedge with 2 equal boxes on L/R
+  extremes, all balanced, 3 impulses (L/R box vs plank, and plank rot
+  constraint at center), 1 of them would disappear when R body is
+  deleted, but L body impulse from plank would still apply balancing
+  impulse
+- apply strong impulses or forces
 - change masses or contraint params “significantly” (includes hitting
   an angle limit, for example, that is a new active constraint)
 
-When nomsmooth hapoens, we’d zero WS instantly
+When nonsmooth happens, we’d zero WS instantly
 
 We could do this by tracking last nonsmooth event timestamp in all
-bodies/constraints/etc (we do detect discont alemready in Pla), and
+bodies/constraints/etc (we do detect discont already in Pla), and
 then check if WS timestamps are older and invalidate them if so
 
 On mismatched timestamps, we would need to zero WS BEFORE applying to
-the islands (or skip), but also do so next tinestep (or skip storing
-WS values at the end of this frame. This way we’d avoid both prre
+the islands (or skip), but also do so next timestep (or skip storing
+WS values at the end of this frame. This way we’d avoid both pre
 applying stale WS after event, and saving “transient” WS after solving
 post-event (ex: collision).
 
-Alternatively, post-event wemd only save WS if they’re similar
-enough to previous solution (so we can consider it settled)… (but this
-woukd stop us from converging incrementally over frames…) so maybe we
-only allow WS to grow a fractuon per step? Messy…
+Alternatively, post-event we'd only save WS if they’re similar
+enough to previous solution (so we can consider it settled), But this
+would stop us from converging incrementally over frames, so maybe we
+only allow WS to grow a fraction per step? Messy
 ** TODO WS in popular physics engines
 Check how WS works in:
 - Box2D/3D just uses scale 0 or 1, global toggle (see https://github.com/erincatto/box2d/blob/main/src/contact_solver.c)
@@ -699,6 +710,8 @@ Check how WS works in:
 Warmstarting is really helpful when lambdas are the same or larger
 than last timestep, but can introduce undesired sideffects when that's
 not true.
+
+It's an acceptable approximation, but issues need to be accounted for
 ** TODO References
 Citar paper Catto on explica caching, si ho fa, a veure si enumera drawbacks
 * TODO [#C] PART 4.5 Solve Order Matters?                          :noexport:
